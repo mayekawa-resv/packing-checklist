@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>荷物チェックリスト</title>
+  <meta name="description" content="荷物の持ち物をチェックできるシンプルなチェックリスト(PWA対応)。" />
+  <meta name="theme-color" content="#2ecc71" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon-192.png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <style>
+    :root { color-scheme: light only; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+      background: #f4f7f9;
+      color: #333;
+      padding: 1rem;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      gap: .75rem;
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin: 0;
+    }
+    .reset-btn {
+      padding: 0.45rem 0.8rem;
+      font-size: 0.95rem;
+      border: none;
+      border-radius: 8px;
+      background: #e67e22;
+      color: white;
+      cursor: pointer;
+    }
+    .reset-btn:hover { background: #d35400; }
+
+    .checklist { list-style: none; padding: 0; margin: 0 0 2rem; }
+    .checklist li {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #fff; padding: 0.75rem 1rem; margin-bottom: 0.5rem;
+      border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+    .checklist li.checked { background-color: #d0f0c0; color: #2d572c; }
+    .checklist input[type="checkbox"] { transform: scale(1.2); margin-left: 0.75rem; }
+    .label { flex: 1; text-align: left; margin: 0 0.75rem; word-break: break-word; }
+    .delete-btn { background: transparent; border: none; color: #e74c3c; font-size: 1.2rem; cursor: pointer; margin-right: 0.5rem; }
+
+    .add-item { display: flex; gap: 0.5rem; justify-content: center; margin-bottom: 2rem; }
+    .add-item input { flex: 1; padding: 0.6rem; border: 1px solid #ccc; border-radius: 8px; }
+    .add-item button { padding: 0.6rem 1rem; font-size: 1rem; border: none; border-radius: 8px; cursor: pointer; background: #2ecc71; color: white; }
+    .add-item button:hover { background: #27ae60; }
+
+    .hint { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+  </style>
+</head>
+<body>
+  <noscript>このアプリを使うにはJavaScriptを有効にしてください。</noscript>
+
+  <div class="header">
+    <h1>荷物チェックリスト</h1>
+    <button class="reset-btn" id="resetBtn" aria-label="すべてのチェックを解除">リセット</button>
+  </div>
+
+  <p class="hint">・チェックはこの端末に保存されます（オフラインOK） / 項目は自由に追加・削除できます。</p>
+
+  <ul class="checklist" id="checklist" role="list" aria-live="polite"></ul>
+
+  <div class="add-item">
+    <input type="text" id="newItem" placeholder="項目を追加" autocomplete="off" aria-label="新しい項目名" />
+    <button id="addBtn" aria-label="項目を追加">追加</button>
+  </div>
+
+  <script>
+    // ====== データ定義 ======
+    const defaultItems = [
+      "つなぎ", "軍手", "ニトリル手袋", "ヘアキャップ", "マスク",
+      "長靴", "白衣帽", "バンビーノ", "ゴミ袋", "切創手袋",
+      "パーツクリーナー", "青箱", "ウエス", "グリス", "ナスカ",
+      "立ち馬", "養生シート", "紙やすりセット", "スライドハンマー",
+      "各種治具", "ヘルメット"
+    ];
+    const STORAGE_KEY = 'checklistItems';
+
+    let items = [];
+
+    function loadItems() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        if (Array.isArray(saved) && saved.length > 0) {
+          items = saved;
+        } else {
+          items = defaultItems.map(name => ({ name, checked: false, isDefault: true }));
+        }
+      } catch(_) {
+        items = defaultItems.map(name => ({ name, checked: false, isDefault: true }));
+      }
+      renderChecklist();
+    }
+
+    function saveItems() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    }
+
+    function renderChecklist() {
+      const list = document.getElementById('checklist');
+      list.innerHTML = '';
+      items.forEach((item, index) => {
+        const li = document.createElement('li');
+        if (item.checked) li.classList.add('checked');
+
+        // 削除ボタン（カスタム項目のみ）
+        if (!item.isDefault) {
+          const del = document.createElement('button');
+          del.textContent = '×';
+          del.className = 'delete-btn';
+          del.setAttribute('aria-label', `${item.name} を削除`);
+          del.addEventListener('click', () => {
+            if (confirm(`「${item.name}」を削除してもよろしいですか？`)) {
+              items.splice(index, 1);
+              saveItems();
+              renderChecklist();
+            }
+          });
+          li.appendChild(del);
+        } else {
+          const spacer = document.createElement('span');
+          spacer.style.width = '1.2rem';
+          li.appendChild(spacer);
+        }
+
+        // ラベル
+        const label = document.createElement('span');
+        label.className = 'label';
+        label.textContent = item.name;
+        li.appendChild(label);
+
+        // チェックボックス
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = item.checked;
+        checkbox.setAttribute('aria-label', `${item.name} をチェック`);
+        checkbox.addEventListener('change', () => {
+          item.checked = checkbox.checked;
+          saveItems();
+          li.classList.toggle('checked', item.checked);
+        });
+        li.appendChild(checkbox);
+
+        list.appendChild(li);
+      });
+    }
+
+    function resetChecklist() {
+      if (!confirm('全てのチェックを外します。よろしいですか？')) return;
+      items.forEach(item => item.checked = false);
+      saveItems();
+      renderChecklist();
+    }
+
+    function addItem() {
+      const input = document.getElementById('newItem');
+      const name = (input.value || '').trim();
+      if (!name) return;
+      // 既存重複チェック（ケース無視）
+      const exists = items.some(it => it.name.toLowerCase() === name.toLowerCase());
+      if (exists) {
+        alert('同名の項目が既にあります。');
+        return;
+      }
+      items.push({ name, checked: false, isDefault: false });
+      input.value = '';
+      saveItems();
+      renderChecklist();
+    }
+
+    // 画面準備
+    window.addEventListener('load', () => {
+      loadItems();
+      document.getElementById('addBtn').addEventListener('click', addItem);
+      document.getElementById('newItem').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') addItem();
+      });
+      document.getElementById('resetBtn').addEventListener('click', resetChecklist);
+
+      // Service Worker 登録（GitHub Pages のサブパスにも対応できるよう相対パス）
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(console.error);
+      }
+    });
+  </script>
+</body>
+</html>
